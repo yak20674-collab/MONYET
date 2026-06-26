@@ -1,0 +1,145 @@
+-- 1. Setup UI Utama
+local ScreenGui = Instance.new("ScreenGui")
+local MainFrame = Instance.new("Frame")
+local Title = Instance.new("TextLabel")
+local AimButton = Instance.new("TextButton")
+local EspButton = Instance.new("TextButton")
+
+ScreenGui.Name = "VeilSilentAimHub"
+ScreenGui.Parent = game:GetService("CoreGui")
+ScreenGui.ResetOnSpawn = false
+
+-- Desain Tema Gelap & Merah (Khas Killer)
+MainFrame.Name = "MainFrame"
+MainFrame.Parent = ScreenGui
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+MainFrame.BorderSizePixel = 2
+MainFrame.BorderColor3 = Color3.fromRGB(150, 0, 0)
+MainFrame.Position = UDim2.new(0.4, 0, 0.3, 0)
+MainFrame.Size = UDim2.new(0, 230, 0, 180)
+MainFrame.Active = true
+MainFrame.Draggable = true
+
+Title.Name = "Title"
+Title.Parent = MainFrame
+Title.BackgroundColor3 = Color3.fromRGB(40, 0, 0)
+Title.Size = UDim2.new(1, 0, 0, 35)
+Title.Text = "Veil Killer Client v1"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextSize = 16
+Title.Font = Enum.Font.SourceSansBold
+
+-- Tombol Fitur Silent Aim
+AimButton.Name = "AimButton"
+AimButton.Parent = MainFrame
+AimButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+AimButton.Position = UDim2.new(0.1, 0, 0.3, 0)
+AimButton.Size = UDim2.new(0.8, 0, 0, 35)
+AimButton.Text = "Silent Aim: OFF"
+AimButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+AimButton.TextSize = 14
+
+-- Tombol Fitur ESP
+EspButton.Name = "EspButton"
+EspButton.Parent = MainFrame
+EspButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+EspButton.Position = UDim2.new(0.1, 0, 0.65, 0)
+EspButton.Size = UDim2.new(0.8, 0, 0, 35)
+EspButton.Text = "Survivor ESP: OFF"
+EspButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+EspButton.TextSize = 14
+
+-- ================= LOGIKA UTAMA =================
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local silentAimActive = false
+local espActive = false
+
+-- Fungsi Mencari Survivor Terdekat
+local function getClosestSurvivor()
+    local closestPlayer = nil
+    local shortestDistance = math.huge
+
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            -- Memastikan target memiliki nyawa (bukan dead body)
+            local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+            if humanoid and humanoid.Health > 0 then
+                local distance = (LocalPlayer.Character.HumanoidRootPart.Position - player.Character.HumanoidRootPart.Position).Magnitude
+                if distance < shortestDistance then
+                    shortestDistance = distance
+                    closestPlayer = player
+                end
+            end
+        end
+    end
+    return closestPlayer
+end
+
+-- Logika Perubahan Kamera (Silent Aim) saat Menyerang
+game:GetService("RunService").RenderStepped:Connect(function()
+    if silentAimActive and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        local target = getClosestSurvivor()
+        if target and target.Character and target.Character:FindFirstChild("Head") then
+            -- Mengunci arah hadap karakter Killer ke target secara halus saat memukul
+            local targetPos = target.Character.Head.Position
+            local pCharacter = LocalPlayer.Character
+            
+            -- Mengubah orientasi agar serangan hitbox senjata selalu mengenai korban
+            pCharacter.HumanoidRootPart.CFrame = CFrame.new(pCharacter.HumanoidRootPart.Position, Vector3.new(targetPos.X, pCharacter.HumanoidRootPart.Position.Y, targetPos.Z))
+        end
+    end
+end)
+
+-- Toggle Silent Aim
+AimButton.MouseButton1Click:Connect(function()
+    silentAimActive = not silentAimActive
+    if silentAimActive then
+        AimButton.Text = "Silent Aim: ON"
+        AimButton.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
+    else
+        AimButton.Text = "Silent Aim: OFF"
+        AimButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    end
+end)
+
+-- Fungsi Penerapan ESP Highlight
+local function applyESP(player)
+    if player ~= LocalPlayer then
+        local function addHighlight(char)
+            if not char:FindFirstChild("KillerESP") then
+                local highlight = Instance.new("Highlight")
+                highlight.Name = "KillerESP"
+                highlight.Parent = char
+                highlight.FillColor = Color3.fromRGB(0, 255, 0) -- Hijau untuk Survivor (mangsa)
+                highlight.FillTransparency = 0.4
+                highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+            end
+        end
+        if player.Character then addHighlight(player.Character) end
+        player.CharacterAdded:Connect(({ addHighlight }))
+    end
+end
+
+-- Toggle ESP
+EspButton.MouseButton1Click:Connect(function()
+    espActive = not espActive
+    if espActive then
+        EspButton.Text = "Survivor ESP: ON"
+        EspButton.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
+        for _, p in pairs(Players:GetPlayers()) do applyESP(p) end
+        Players.PlayerAdded:Connect(applyESP)
+    else
+        EspButton.Text = "Survivor ESP: OFF"
+        EspButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+        -- Menghapus ESP saat dimatikan
+        for _, p in pairs(Players:GetPlayers()) do
+            if p.Character and p.Character:FindFirstChild("KillerESP") then
+                p.Character.KillerESP:Destroy()
+            end
+        end
+    end
+end)
